@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--color-bg1, #1e1e1e);
+    }
+    #terminal {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    #status {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-family: monospace;
+      font-size: 14px;
+      color: var(--color-text2, #888);
+    }
+  </style>
+</head>
+<body>
+  <div id="terminal"></div>
+  <div id="status">Loading terminal...</div>
+  <script type="module">
+    const status = document.getElementById('status')
+    const container = document.getElementById('terminal')
+    const params = new URLSearchParams(location.search)
+    const FONT_SIZE = 14
+
+    if (!window.agentwfy?.ptySpawn) {
+      status.textContent = 'Terminal plugin not installed'
+      throw new Error('ptySpawn not available')
+    }
+
+    const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+
+    function getTheme() {
+      if (isDark) {
+        return {
+          background: '#1e1e1e',
+          foreground: '#cccccc',
+          cursor: '#aeafad',
+          selectionBackground: '#264f78',
+          black: '#1e1e1e',
+          red: '#f44747',
+          green: '#6a9955',
+          yellow: '#d7ba7d',
+          blue: '#569cd6',
+          magenta: '#c586c0',
+          cyan: '#4ec9b0',
+          white: '#d4d4d4',
+          brightBlack: '#808080',
+          brightRed: '#f44747',
+          brightGreen: '#6a9955',
+          brightYellow: '#d7ba7d',
+          brightBlue: '#569cd6',
+          brightMagenta: '#c586c0',
+          brightCyan: '#4ec9b0',
+          brightWhite: '#e8e8e8',
+        }
+      } else {
+        return {
+          background: '#ffffff',
+          foreground: '#383a42',
+          cursor: '#526eff',
+          selectionBackground: '#add6ff',
+          black: '#383a42',
+          red: '#e45649',
+          green: '#50a14f',
+          yellow: '#c18401',
+          blue: '#4078f2',
+          magenta: '#a626a4',
+          cyan: '#0184bc',
+          white: '#a0a1a7',
+          brightBlack: '#4f525e',
+          brightRed: '#e06c75',
+          brightGreen: '#98c379',
+          brightYellow: '#e5c07b',
+          brightBlue: '#61afef',
+          brightMagenta: '#c678dd',
+          brightCyan: '#56b6c2',
+          brightWhite: '#ffffff',
+        }
+      }
+    }
+
+    let ptyId = null
+
+    try {
+      const { init, Terminal } = await import('https://esm.sh/ghostty-web')
+      await init()
+      status.style.display = 'none'
+
+      const theme = getTheme()
+
+      const term = new Terminal({
+        fontSize: FONT_SIZE,
+        theme,
+      })
+
+      term.open(container)
+
+      // Wait for render, then measure actual cell size from ghostty-web's output
+      let cellWidth, cellHeight
+      await new Promise(r => requestAnimationFrame(r))
+
+      const termEl = container.firstElementChild
+      if (termEl) {
+        const rect = termEl.getBoundingClientRect()
+        const defaultCols = term.cols || 80
+        const defaultRows = term.rows || 24
+        cellWidth = rect.width / defaultCols
+        cellHeight = rect.height / defaultRows
+      }
+
+      if (!cellWidth || !cellHeight || cellWidth < 1 || cellHeight < 1) {
+        const el = document.createElement('div')
+        el.style.cssText = `font-family:monospace;font-size:${FONT_SIZE}px;line-height:normal;position:absolute;visibility:hidden;white-space:pre`
+        el.textContent = 'W\n'.repeat(10) + 'W'
+        document.body.appendChild(el)
+        cellHeight = el.getBoundingClientRect().height / 11
+        el.textContent = 'WWWWWWWWWW'
+        cellWidth = el.getBoundingClientRect().width / 10
+        document.body.removeChild(el)
+      }
+
+      function calcSize() {
+        return {
+          cols: Math.max(2, Math.floor(container.clientWidth / cellWidth)),
+          rows: Math.max(2, Math.round(container.clientHeight / cellHeight)),
+        }
+      }
+
+      const size = calcSize()
+      term.resize(size.cols, size.rows)
+
+      const spawnOpts = { cols: size.cols, rows: size.rows }
+      if (params.get('command')) spawnOpts.command = params.get('command')
+      if (params.get('args')) spawnOpts.args = params.get('args').split(',')
+      if (params.get('cwd')) spawnOpts.cwd = params.get('cwd')
+
+      const result = await window.agentwfy.ptySpawn(spawnOpts)
+      ptyId = result.id
+
+      term.onData((data) => {
+        window.agentwfy.ptyWrite({ id: ptyId, data })
+      })
+
+      let resizeTimer
+      const resizeObserver = new ResizeObserver(() => {
+        clearTimeout(resizeTimer)
+        resizeTimer = setTimeout(() => {
+          const s = calcSize()
+          term.resize(s.cols, s.rows)
+          window.agentwfy.ptyResize({ id: ptyId, cols: s.cols, rows: s.rows })
+        }, 50)
+      })
+      resizeObserver.observe(container)
+
+      ;(async function readLoop() {
+        while (true) {
+          try {
+            const { data, exited, exitCode } = await window.agentwfy.ptyRead({
+              id: ptyId,
+              timeoutMs: 100,
+            })
+            if (data) term.write(data)
+            if (exited) {
+              term.write(`\r\n\x1b[90m[exited: ${exitCode}]\x1b[0m`)
+              break
+            }
+          } catch (e) {
+            term.write(`\r\n\x1b[31m[error: ${e.message}]\x1b[0m`)
+            break
+          }
+        }
+      })()
+    } catch (e) {
+      if (e.message !== 'ptySpawn not available') {
+        status.textContent = 'Failed to load: ' + e.message
+        console.error(e)
+      }
+    }
+
+    window.addEventListener('beforeunload', () => {
+      if (ptyId) window.agentwfy.ptyDestroy({ id: ptyId })
+    })
+  </script>
+</body>
+</html>

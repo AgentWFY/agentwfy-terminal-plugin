@@ -1,0 +1,11 @@
+{
+  "name": "agentwfy-plugin-terminal",
+  "version": "1.0.0",
+  "description": "Terminal emulator for AgentWFY using ghostty-web and PTY via script(1)",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "license": "MIT",
+  "author": "endenwer"
+}
