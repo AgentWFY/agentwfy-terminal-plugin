@@ -1,11 +1,20 @@
 {
   "name": "agentwfy-plugin-terminal",
-  "version": "1.0.0",
-  "description": "Terminal emulator for AgentWFY using ghostty-web and PTY via script(1)",
+  "version": "3.0.0",
+  "description": "Terminal emulator for AgentWFY using @replit/ruspty with native resize support",
   "type": "module",
   "scripts": {
     "build": "node build.mjs"
   },
   "license": "MIT",
-  "author": "endenwer"
+  "author": "endenwer",
+  "repository": "github.com/agentwfy/agentwfy-terminal-plugin",
+  "ruspty": {
+    "version": "3.7.0",
+    "platforms": [
+      { "key": "darwin-arm64", "pkg": "@replit/ruspty-darwin-arm64", "file": "ruspty.darwin-arm64.node" },
+      { "key": "darwin-x64",   "pkg": "@replit/ruspty-darwin-x64",   "file": "ruspty.darwin-x64.node" },
+      { "key": "linux-x64",    "pkg": "@replit/ruspty-linux-x64-gnu","file": "ruspty.linux-x64-gnu.node" }
+    ]
+  }
 }

@@ -1,6 +1,6 @@
 # Terminal Plugin
 
-Embeds a terminal emulator in an agent view using ghostty-web (Ghostty's terminal parser compiled to WASM). The PTY backend uses Python's `pty` module — no native addons required.
+Terminal emulator for AgentWFY. Uses [xterm.js](https://xtermjs.org/) for rendering and [@replit/ruspty](https://github.com/replit/ruspty) (Rust-based PTY via N-API) for native process management with full resize support.
 
 ## Opening a terminal
 
@@ -25,18 +25,18 @@ openTab({
 
 ## Registered functions
 
-- `ptySpawn({ command?, args?, cwd?, cols?, rows? })` — Spawn a PTY process. Returns `{ id }`. Defaults to `$SHELL` if no command is given.
-- `ptyRead({ id, timeoutMs? })` — Read buffered output. Returns `{ data, exited, exitCode }`. Long-polls up to `timeoutMs` (default 100ms) when no data is available.
-- `ptyWrite({ id, data })` — Write to PTY stdin.
-- `ptyResize({ id, cols, rows })` — Resize the PTY and send SIGWINCH to the child process.
-- `ptyDestroy({ id })` — Kill process and clean up.
+Single `pty` function with an `action` parameter:
 
-## Theme
+- `pty({ action: 'spawn', command?, args?, cwd?, cols?, rows? })` — Spawn a PTY process. Returns `{ id }`.
+- `pty({ action: 'read', id, timeoutMs? })` — Read buffered output. Returns `{ data, exited, exitCode }`.
+- `pty({ action: 'write', id, data })` — Write to PTY stdin.
+- `pty({ action: 'resize', id, cols, rows })` — Resize the PTY natively.
+- `pty({ action: 'destroy', id })` — Kill process and clean up.
 
-The terminal automatically detects dark/light mode via `prefers-color-scheme` and applies matching ANSI color palettes.
+## Platform support
 
-## Requirements
+Prebuilt native binaries are included for:
 
-- **python3** must be on PATH (preinstalled on macOS and most Linux distros)
-- **macOS and Linux only** — uses `pty.openpty()` and `os.fork()`, which are Unix-only
-- **ghostty-web from CDN** — the WASM bundle is loaded from esm.sh at runtime
+- macOS ARM64 (Apple Silicon)
+- macOS x64 (Intel)
+- Linux x64 (glibc)
